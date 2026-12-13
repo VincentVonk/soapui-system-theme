@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.4 - 2026-12-13
+
+- Keep Swing restoration state on its owner so closed tables can be collected while Dark is active.
+- Preserve current status icons, renderer replacements, explicit component colors and editor selections across theme changes.
+- Respect external JavaFX stylesheets and toolbars moved or removed by the host.
+- Isolate each desktop test run, verify the copied plugin and run standalone Windows packaging checks on pull requests or manual dispatch.
+
 ## 0.3.3 - 2026-11-02
 
 Source version prepared for manual publication; this change does not publish a release.

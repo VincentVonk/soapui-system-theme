@@ -63,6 +63,8 @@ if (-not $SkipTests) {
     # JGoodies 2.2 reads screen DPI even for offscreen rendering; a Windows desktop session is required.
     $testJava = Join-Path $SoapUiHome 'jre\bin\java.exe'
     if (-not (Test-Path -LiteralPath $testJava)) { $testJava = $java }
+    & $testJava '-Djava.awt.headless=false' "-Djava.io.tmpdir=$temporary" "-Duser.home=$(Join-Path $root 'build\test-home')" -classpath "$testClasses;$classes;$resources;$cp" soapui.systemtheme.ThemeStateRegressionTests
+    if ($LASTEXITCODE -ne 0) { throw 'Theme state regression tests failed.' }
     & $testJava '-Djava.awt.headless=false' "-Djava.io.tmpdir=$temporary" "-Duser.home=$(Join-Path $root 'build\test-home')" -classpath "$testClasses;$classes;$resources;$cp" soapui.systemtheme.ThemeTests (Join-Path $root 'build')
     if ($LASTEXITCODE -ne 0) { throw 'Theme tests failed.' }
     & $testJava '-Djava.awt.headless=false' "-Duser.home=$(Join-Path $root 'build\test-home')" -classpath "$testClasses;$classes;$resources;$cp" soapui.systemtheme.MenuHoverTests (Join-Path $root 'build\menu-hover')

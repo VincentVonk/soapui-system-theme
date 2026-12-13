@@ -70,6 +70,38 @@ public final class WebThemeTests {
         check(FxWebTheme.isSoapUiPage("https://www.soapui.org/Appindex/soapui-starterpage-new-2026.html?version=5.10.0"),"official online start page allowed");
         check(!FxWebTheme.isSoapUiPage("https://soapui.org.example.com/Appindex/soapui-starterpage-new-2026.html"),"unrelated host excluded");
         check(!FxWebTheme.isSoapUiPage("https://www.soapui.org/docs/oauth.html")&&!FxWebTheme.isSoapUiPage("https://login.example.com/"),"other web and login pages excluded");
+        fx(() -> { view.getEngine().loadContent("<html><body>Excluded</body></html>"); return null; });
+        loaded();
+        discoverTwice();
+        String first = "data:text/css;base64,Ym9keXtjb2xvcjpyZWR9";
+        String next = "data:text/css;base64,Ym9keXtjb2xvcjpibHVlfQ==";
+        css(first);
+        discoverTwice();
+        check(first.equals(css()), "excluded page lost new host CSS");
+        fx(()->{view.getEngine().load(endpoint);return null;});loaded();awaitDark(true);
+        excluded();
+        check(first.equals(css()), "pre-existing stylesheet not restored on exit");
+        css(next);
+        discoverTwice();
+        check(next.equals(css()), "discovery rewrote host CSS");
+        light();
+        check(next.equals(css()), "Light rewrote excluded CSS");
+        SwingUtilities.invokeAndWait(theme::close);
+        check(next.equals(css()), "close rewrote excluded CSS");
+        dark();
+        fx(() -> { view.getEngine().load(offline); return null; });
+        loaded(); awaitDark(true);
+        light();
+        check(next.equals(css()), "return navigation lost the latest stylesheet");
+        dark(); awaitDark(true);
+        fx(() -> {
+            view.getEngine().setUserStyleSheetLocation(first);
+            view.getEngine().loadContent("<html><body>Excluded</body></html>");
+            return null;
+        });
+        loaded();
+        check(first.equals(css()), "navigation clobbered an external replacement");
+        css(null);
         fx(()->{view.getEngine().load(endpoint);return null;});loaded();awaitDark(true);
         check(computed("body","background-color").equals("rgb(37, 40, 46)"),"Endpoint Explorer dark body");
         fx(()->{view.getEngine().setJavaScriptEnabled(true);
@@ -107,6 +139,46 @@ public final class WebThemeTests {
         long until=System.nanoTime()+3_000_000_000L;
         while(fx(()->view.getEngine().getUserStyleSheetLocation())!=null && System.nanoTime()<until)Thread.sleep(50);
         check(fx(()->view.getEngine().getUserStyleSheetLocation())==null,"navigating away removes stylesheet");
+        css(next); discoverTwice();
+        light();
         SwingUtilities.invokeAndWait(()->{theme.close();frame.dispose();});
+        check(next.equals(css()), "final cleanup changed host CSS");
+        // Reactivate with the old scene detached. A leaked listener would style the old engine.
+        fx(() -> { panel.setScene(null); return null; });
+        dark();
+        fx(() -> { view.getEngine().load(offline); return null; });
+        loaded();
+        check(next.equals(css()), "old location listener still active");
+        light();
+    }
+
+    private static void discoverTwice() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            SwingUtilities.invokeAndWait(() -> theme.patchTree(panel));
+            fx(() -> null); // Barrier on the test thread, never between UI threads.
+        }
+    }
+
+    private static String css() throws Exception {
+        return fx(() -> view.getEngine().getUserStyleSheetLocation());
+    }
+
+    private static void css(String value) throws Exception {
+        fx(() -> { view.getEngine().setUserStyleSheetLocation(value); return null; });
+    }
+
+    private static void excluded() throws Exception {
+        fx(() -> { view.getEngine().loadContent("<html><body>Other</body></html>"); return null; });
+        loaded();
+    }
+
+    private static void light() throws Exception { switchMode(false); }
+    private static void dark() throws Exception { switchMode(true); }
+    private static void switchMode(boolean dark) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try { theme.setDark(dark, frame); }
+            catch (Exception e) { throw new RuntimeException(e); }
+        });
+        fx(() -> null);
     }
 }

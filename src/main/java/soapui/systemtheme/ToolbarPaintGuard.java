@@ -4,8 +4,6 @@
 package soapui.systemtheme;
 
 import java.awt.*;
-import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferInt;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Map;
@@ -15,37 +13,50 @@ import javax.swing.plaf.LayerUI;
 
 /** Covers SoapUI's hardcoded white toolbar paint while keeping the actual toolbar and all actions alive. */
 final class ToolbarPaintGuard {
-    private final Map<JComponent, WeakReference<JLayer<JComponent>>> layers = new WeakHashMap<>();
+    private final Map<JLayer<JComponent>, WeakReference<JComponent>> layers = new WeakHashMap<>();
 
     void install(JComponent component) {
-        WeakReference<JLayer<JComponent>> known = layers.get(component);
-        if (known != null && known.get() != null && component.getParent() == known.get()) return;
         Container parent = component.getParent();
         if (parent == null || parent instanceof JLayer) return;
         Slot slot = Slot.forChild(parent,component);
         if (slot == null) return;
-        JLayer<JComponent> layer = new JLayer<>(null,new GuardUI());
-        layers.put(component,new WeakReference<>(layer));
+        JLayer<JComponent> layer = new JLayer<>(null,new GuardUI(component));
+        layers.put(layer, new WeakReference<>(component));
         slot.replace(component,layer);
         layer.setView(component);
         parent.revalidate(); parent.repaint();
     }
 
     void restore() {
-        for (Map.Entry<JComponent,WeakReference<JLayer<JComponent>>> entry : new ArrayList<>(layers.entrySet())) {
-            JLayer<JComponent> layer = entry.getValue().get(); JComponent original = entry.getKey();
-            if (layer == null || original == null || layer.getParent() == null) continue;
-            Slot slot = Slot.forChild(layer.getParent(),layer);
-            if (slot == null) continue;
-            layer.setView(null); slot.replace(layer,original); slot.parent.revalidate(); slot.parent.repaint();
+        for (JLayer<JComponent> layer : new ArrayList<>(layers.keySet())) {
+            JComponent original = layers.get(layer).get();
+            Container parent = layer.getParent();
+            JComponent view = layer.getView();
+            if (view == null || view.getParent() != layer) {
+                // A stale view reference is not permission to reparent the toolbar.
+                if (view == original) layer.setView(null);
+                if (parent != null) parent.remove(layer);
+            } else if (view == original && parent != null && original.getParent() == layer) {
+                Slot slot = Slot.forChild(parent, layer);
+                if (slot != null) {
+                    layer.setView(null);
+                    slot.replace(layer, original);
+                }
+            }
+            if (layer.getUI() instanceof GuardUI) layer.setUI(new LayerUI<>());
+            if (parent != null) { parent.revalidate(); parent.repaint(); }
+            layers.remove(layer);
         }
-        layers.clear();
     }
 
     private static final class GuardUI extends LayerUI<JComponent> {
+        private final WeakReference<JComponent> toolbar;
+        GuardUI(JComponent component) { toolbar = new WeakReference<>(component); }
+
         @Override public void paint(Graphics graphics,JComponent component) {
             JLayer<?> layer=(JLayer<?>)component;
-            if (!(layer.getView() instanceof JComponent)) return;
+            if (!(layer.getView() instanceof JComponent) || layer.getView().getParent() != layer) return;
+            if (layer.getView() != toolbar.get()) { super.paint(graphics, component); return; }
             JComponent view=(JComponent)layer.getView();
             int width=view.getWidth(),height=view.getHeight(); if (width<=0 || height<=0) return;
             Graphics copy=graphics.create(view.getX(),view.getY(),width,height);

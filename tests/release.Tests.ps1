@@ -73,6 +73,30 @@ try {
         $actual = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
         Assert-True ($null -eq (Compare-Object $expected $actual -CaseSensitive)) 'ZIP paths do not match the binary distribution contract.'
     } finally { $archive.Dispose() }
+    . (Join-Path $root 'scripts\UiTestProfile.ps1')
+    $buildRoot = Join-Path $fixture 'build'
+    $legacy = Join-Path $buildRoot 'ui-home\.soapuios\plugins'
+    New-Item -ItemType Directory -Path $legacy -Force | Out-Null
+    $oldJar = Join-Path $legacy 'soapui-system-theme-0.3.3.jar'
+    Set-Content -LiteralPath $oldJar -Value 'Old profile'
+    $oldHash = (Get-FileHash -LiteralPath $oldJar).Hash
+    $built = Join-Path $fixture "dist/$jarName"
+    $first = New-UiTestProfile -BuildRoot $buildRoot -Jar $built -Version $version
+    $second = New-UiTestProfile -BuildRoot $buildRoot -Jar $built -Version $version
+    Assert-True ($first -ne $second) 'Desktop test reused a profile.'
+    Assert-True ((Get-FileHash -LiteralPath $oldJar).Hash -eq $oldHash) 'Existing test profile was changed.'
+    $profilePlugins = Join-Path $first '.soapuios\plugins'
+    Assert-True (@(Get-ChildItem -LiteralPath $profilePlugins -Filter '*.jar').Count -eq 1) 'Unexpected profile contents.'
+    Copy-Item -LiteralPath $oldJar -Destination $profilePlugins
+    $reason = ''
+    try { Assert-UiTestPlugin $profilePlugins $built $version } catch { $reason = $_.Exception.Message }
+    Assert-True ($reason -match 'exactly one') 'Extra JAR was not rejected.'
+    $otherPlugins = Join-Path $second '.soapuios\plugins'
+    Add-Content -LiteralPath (Join-Path $otherPlugins $jarName) -Value 'Modified'
+    $reason = ''
+    try { Assert-UiTestPlugin $otherPlugins $built $version } catch { $reason = $_.Exception.Message }
+    Assert-True ($reason -match 'differs') 'Modified profile JAR was not rejected.'
+
     $extracted = Join-Path $fixture 'extracted'
     [IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $extracted)
     $plugins = Join-Path $fixture 'temporary-plugins'
@@ -86,6 +110,12 @@ try {
     & $releaseScript -Version $version
     Assert-True (Test-Path -LiteralPath $zipPath) 'Repeated release failed.'
     Assert-Failure { & $releaseScript -Version '999.0.0' } 'Requested version'
+
+    $desktopPath = Join-Path $fixture 'test-ui.ps1'
+    $desktopSource = Get-Content -LiteralPath $desktopPath -Raw
+    Set-Content -LiteralPath $desktopPath -Value ($desktopSource + "`n# soapui-system-theme-0.3.3.jar")
+    Assert-Failure { & $releaseScript } 'Version mismatch in test-ui'
+    Set-Content -LiteralPath $desktopPath -Value $desktopSource
 
     $installPath = Join-Path $fixture 'Install.ps1'
     $installSource = Get-Content -LiteralPath $installPath -Raw
@@ -129,6 +159,11 @@ try {
         $marker = Join-Path $fixture $case.Marker
         Set-Content -LiteralPath $marker -Value 'Test failure guard'
         Assert-Failure { & $releaseScript } $case.Error
+        if ($case.Marker -eq 'wrong-version') {
+            $reason = ''
+            try { New-UiTestProfile $buildRoot $built $version | Out-Null } catch { $reason = $_.Exception.Message }
+            Assert-True ($reason -match 'incorrect embedded version') 'Wrong profile version was not rejected.'
+        }
         Remove-Item -LiteralPath $marker
     }
     $savedLicense = Get-Content -LiteralPath (Join-Path $fixture 'LICENSE') -Raw

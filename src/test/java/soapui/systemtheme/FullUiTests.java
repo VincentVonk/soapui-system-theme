@@ -35,6 +35,8 @@ public final class FullUiTests {
     private static void run(String[] args) throws Exception {
         System.setProperty("java.util.prefs.PreferencesFactory", "soapui.systemtheme.MemoryPreferencesFactory");
         String hostVersion = (String) SoapUI.class.getField("SOAPUI_VERSION").get(null);
+        if (!hostVersion.equals(System.getProperty("soapui.theme.expectedHostVersion")))
+            throw new AssertionError("Unexpected SoapUI desktop version " + hostVersion);
         output = Path.of(args[0]); Files.createDirectories(output);
         Path home = Path.of(System.getProperty("user.home")); Files.createDirectories(home);
         Path settings = home.resolve("soapui-settings.xml");

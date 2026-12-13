@@ -64,7 +64,7 @@ final class FxWebTheme {
         else {
             discovery.stop();
             Platform.runLater(() -> {
-                if (dark) return;
+                // FIFO cleanup precedes discovery queued by a subsequent Dark request.
                 engines.forEach((engine,state) -> state.restore(engine)); engines.clear();
             });
         }
@@ -102,10 +102,10 @@ final class FxWebTheme {
         } catch (IllegalArgumentException e) { return false; }
     }
     private final class State {
-        final String original;
+        String original;
+        boolean installed;
         final ChangeListener<String> listener;
         State(WebEngine engine) {
-            original=engine.getUserStyleSheetLocation();
             WeakReference<WebEngine> reference=new WeakReference<>(engine);
             listener=(property,oldLocation,newLocation) -> {
                 WebEngine current=reference.get(); if (current!=null) apply(current);
@@ -113,12 +113,26 @@ final class FxWebTheme {
             engine.locationProperty().addListener(listener);
         }
         void apply(WebEngine engine) {
-            String wanted=dark && isSoapUiPage(engine.getLocation()) ? STYLESHEET : original;
-            if (!Objects.equals(wanted,engine.getUserStyleSheetLocation())) engine.setUserStyleSheetLocation(wanted);
+            if (!dark || engine.userStyleSheetLocationProperty().isBound() || !isSoapUiPage(engine.getLocation())) {
+                removeStyle(engine);
+                return;
+            }
+            String current = engine.getUserStyleSheetLocation();
+            if (STYLESHEET.equals(current)) return;
+            original = current;
+            engine.setUserStyleSheetLocation(STYLESHEET);
+            installed = true;
+        }
+        void removeStyle(WebEngine engine) {
+            if (installed && !engine.userStyleSheetLocationProperty().isBound()
+                    && STYLESHEET.equals(engine.getUserStyleSheetLocation()))
+                engine.setUserStyleSheetLocation(original);
+            installed = false;
+            original = null;
         }
         void restore(WebEngine engine) {
             engine.locationProperty().removeListener(listener);
-            if (Objects.equals(engine.getUserStyleSheetLocation(),STYLESHEET)) engine.setUserStyleSheetLocation(original);
+            removeStyle(engine);
         }
     }
 }

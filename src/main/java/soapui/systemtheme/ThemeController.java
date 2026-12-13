@@ -126,7 +126,7 @@ final class ThemeController {
                     if (closed || generation != pollGeneration || mode != Mode.SYSTEM) return;
                     boolean changed = windowsDark == null || !windowsDark.equals(value.get());
                     windowsDark = value.get();
-                    if (changed || engine.isDark() != value.get()) applyMode();
+                    if (changed || engine.needsRestore() || engine.isDark() != value.get()) applyMode();
                 });
             } else warnOnce("Windows app-mode preference could not be read; retaining current appearance", null);
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
@@ -150,6 +150,7 @@ final class ThemeController {
 
     private void onUiEvent(AWTEvent event) {
         if (closed || !engine.isDark() || engine.isApplying()) return;
+        if (event.getSource() instanceof javax.swing.CellRendererPane) return;
         Component component = null;
         if (event instanceof ContainerEvent && event.getID() == ContainerEvent.COMPONENT_ADDED)
             component = ((ContainerEvent) event).getChild();
@@ -189,8 +190,9 @@ final class ThemeController {
 
     private void close() {
         closed = true; ++pollGeneration; worker.shutdownNow(); pending.clear();
-        engine.close();
-        titleBars.close();
         Toolkit.getDefaultToolkit().removeAWTEventListener(uiListener);
+        try { engine.close(); }
+        catch (RuntimeException e) { LOG.log(Level.WARNING, "Could not finish appearance restoration on close", e); }
+        finally { titleBars.close(); }
     }
 }

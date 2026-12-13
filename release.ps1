@@ -43,8 +43,7 @@ foreach ($script in 'build.ps1','Install.ps1','Uninstall.ps1','test-ui.ps1') {
     if ($content -notmatch 'soapui-system-theme-\$version\.jar') { throw "$script does not reference the central versioned JAR." }
     $versionSource = if ($script -in @('Install.ps1','Uninstall.ps1')) { 'THIRD_PARTY_NOTICES.md' } else { 'SystemThemePlugin.java' }
     if (-not $content.Contains($versionSource)) { throw "$script does not read its required version source." }
-    # test-ui.ps1 also removes known older versions from its isolated test profile.
-    if ($script -ne 'test-ui.ps1' -and @($names | Where-Object { $_ -cne $jarName }).Count -gt 0) {
+    if (@($names | Where-Object { $_ -cne $jarName }).Count -gt 0) {
         throw "Version mismatch in $script. Expected $jarName."
     }
 }

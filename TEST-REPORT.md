@@ -213,3 +213,89 @@ The laptop has only 5.10.1 installed. The full 5.10.0 result is from the earlier
 
 Logs from the second run are under `build/soapui-5.10.1-repo-build.log` and
 `build/soapui-5.10.1-repo-packaging.log`.
+
+## 0.3.4 local validation - 13 December 2026
+
+The starting checkout was clean on `main` at `b337a7af8bea38aecfe929ae108da47f49952c88` (0.3.3).
+Windows 11 build 26100, JDK 27.0.1.1 with `--release 17`, OpenJDK 17.0.12 and JavaFX 17.0.12 were used.
+The installed SoapUI 5.10.1 has a legacy `SoapUI-5.9.1` directory name.
+For 5.10.0, the host JAR, libraries and Windows JavaFX files were extracted under `build/host-5.10.0`
+from the locally available, signature-verified SmartBear 5.10.0 installer without running it.
+That isolated host used a copy of the installed 5.10.1 Java 17 runtime.
+
+### Before and after
+
+On the original production classes with SoapUI 5.10.1, targeted regressions failed on replaced label icons,
+stale proxy status, an overwritten default table renderer, a lost error-label color, overwritten CSS on an excluded
+WebView and a toolbar moved back to its previous parent. The proxy fixture used a local Swing action.
+No real proxy settings, user projects or Windows theme preferences were changed.
+
+Both final `build.ps1 -SoapUiHome` runs passed. Each host was verified by reading its version at runtime
+in the headless loader and desktop tests. Each run reported **665 counted checks**.
+
+| Suite | Checks per host |
+| --- | ---: |
+| Theme state, including snapshot cleanup, host changes, fallback and repeated patching | 150 |
+| Registry, editors and component restoration | 90 |
+| Menu hover and repaint | 46 |
+| Legacy painting, actions and renderers | 45 |
+| Internal window controls | 168 |
+| Dialogs and About | 35 |
+| Error text and layout icons | 57 |
+| Local JavaFX WebView, CSS, navigation and listener cleanup | 29 |
+| Failure injection, rollback, retry, close and native session recovery | 25 |
+| Windows 11 native title bars | 20 |
+
+The separate controller, packaged loader and real desktop scenarios also passed, including synthetic project import,
+menu actions, editor reopening and preservation of unsaved text, document identity and selection.
+Dark and restored Light compositor captures were visually inspected on both versions.
+An existing isolated profile containing 0.3.3 remained in place while each new desktop test loaded only 0.3.4.
+
+Intermediate failures included the disabled tab glyph identity, renderer color restoration, a sticky selection
+after deselection, lost text selection and an editor font reset in a full 5.10.0 build. All passed after correction.
+Swing supplied a default tree renderer immediately on removal, so the test checks that actual fallback by identity.
+Injected helper failures and the unreadable preference warning are intentional. The host also logged a missing
+optional `ext` directory and JavaFX logged its classpath warning.
+
+### Table retention diagnostic
+
+Both host versions gave the same counts below. The baseline used the original classes compiled against 5.10.1.
+Each row represents 40 controls and 40 separately patched 2×2 tables per run. Counts are live weak referents,
+shown as **control / patched**. No control group remained reachable at the end of sampling.
+
+| Table variant | 0.3.3 Dark | 0.3.3 Light | 0.3.4 Dark | 0.3.4 Light |
+| --- | ---: | ---: | ---: | ---: |
+| Plain JTable | 0 / 40 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Renderer referencing its table | 0 / 40 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Shared renderer | 0 / 40 | 0 / 0 | 0 / 0 | 0 / 0 |
+| SoapUI JTableFactory | 0 / 40 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+These are bounded [diagnostic measurements](docs/DEVELOPMENT.md#optional-table-retention-diagnostic).
+They do not guarantee GC timing or rule out retention by other plugins.
+
+### Packaging and scope
+
+The standalone synthetic fixture passed **57 checks each** under Windows PowerShell 5.1 and PowerShell 7.7.0.
+The workflow YAML was parsed locally and its triggers, permissions, Windows job and shell matrix checked.
+GitHub-hosted execution remains unverified. Windows 10, live web content, other SoapUI versions, ReadyAPI
+and arbitrary third-party components were outside this run. No remote operations or normal profile installation were performed.
+
+Local logs include `build/f-5100-retry.log`, `build/f-5101.log`, `build/f1-before.log`, `build/f1-before-5100.log`,
+`build/f1-5100.log`, `build/f1-5101.log`, `build/f-pack-powershell.log` and `build/f-pack-pwsh.log`.
+
+### Local release artifact
+
+`release.ps1 -Version 0.3.4` with the explicit 5.10.1 host passed the complete suite again,
+including 665 counted checks, the controller, headless loader, native title bars and real desktop.
+No checks were skipped in any of the three final full runs. See `build/f-release-034.log`.
+The release script verified notices, versions, classes, paths and SHA-256 values.
+An independent comparison confirmed that all 13 ZIP members matched the local files and all 57 JAR entries
+matched across both host builds and the release build. All compiled plugin classes target Java 17.
+The extracted scripts copied the real JAR into an isolated folder under `build/` and removed it successfully.
+Its hash matched the tested build and the actual SoapUI 5.10.0 headless loader accepted it there.
+All 39 locally resolvable Markdown references and `git diff --check` passed.
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| `releases/SoapUI-System-Theme.zip` | `FD1F0C58069A929BB7E28C37B43042C145C4A767B5265AD65A3F8E6950350126` |
+| `dist/soapui-system-theme-0.3.4.jar` | `92135A72FB4B058ACA5E71B49362CE806ECCBB48A2E57463EACC7256488DA0C7` |

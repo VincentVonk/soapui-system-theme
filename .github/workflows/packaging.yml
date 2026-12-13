@@ -1,0 +1,24 @@
+name: Windows packaging checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packaging:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test release packaging and isolated profiles
+        shell: ${{ matrix.shell }}
+        run: .\tests\release.Tests.ps1

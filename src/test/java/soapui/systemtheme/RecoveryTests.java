@@ -44,8 +44,12 @@ public final class RecoveryTests {
         check(!engine.isDark(), "Incomplete restore must not patch new components as dark");
         check(healthy.getForeground().equals(original), "Another component was not restored after one failed");
         check(UIManager.getLookAndFeel() == laf, "Global look-and-feel was not restored");
+        check(engine.needsRestore() && engine.hasSnapshot(failing), "Pending snapshot discarded");
+        healthy.setForeground(Color.MAGENTA);
         failing.reject = null;
         engine.setDark(false, root);
+        check(healthy.getForeground() == Color.MAGENTA, "Retry overwrote host change");
+        check(!engine.needsRestore() && !engine.hasSnapshot(failing), "Retry left stale snapshot");
         check(failing.getForeground().equals(original), "Retry lost the original snapshot");
         engine.setDark(true, root); engine.setDark(false, root);
         check(failing.getForeground().equals(original), "Successful retry corrupted the next cycle");
@@ -58,6 +62,15 @@ public final class RecoveryTests {
         engine.setDark(false, root);
         check(failing.getForeground().equals(original), "Rollback after failed dark application lost original colors");
         check(UIManager.getLookAndFeel() == laf, "Rollback after failed dark application lost original look-and-feel");
+        check(!engine.hasSnapshot(root), "Rollback leaked a snapshot");
+
+        engine.setDark(true, root);
+        failing.reject = original;
+        try { engine.setDark(false, root); throw new AssertionError("Expected incomplete restore before shutdown"); }
+        catch (IllegalStateException expected) { check(engine.needsRestore(), "Shutdown test did not reach pending state"); }
+        failing.reject = null;
+        engine.close(); engine.close();
+        check(failing.getForeground() == original && !engine.hasSnapshot(failing), "Close did not finish restoration");
     }
     private static final class FaultLabel extends JLabel {
         Color reject;
